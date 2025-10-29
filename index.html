@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JWT Pipe Cutting Optimizer</title>
+    <!-- Load Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- NEW: Load jsPDF and jsPDF-AutoTable for PDF reports --><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <!-- Set Inter font --><style>
+        html {
+            font-family: 'Inter', sans-serif;
+        }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        
+        /* Custom scrollbar for a more professional look */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #a8a8a8;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #7a7a7a;
+        }
+        /* Dark mode scrollbar */
+        .dark ::-webkit-scrollbar-track {
+            background: #2d3748;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #718096;
+        }
+        .dark ::-webkit-scrollbar-thumb:hover {
+            background: #a0aec0;
+        }
+
+        /* Style for the waste/scrap area on the canvas */
+        .waste-pattern {
+            background-image: repeating-linear-gradient(
+                45deg,
+                rgba(0, 0, 0, 0.2),
+                rgba(0, 0, 0, 0.2) 5px,
+                rgba(0, 0, 0, 0.1) 5px,
+                rgba(0, 0, 0, 0.1) 10px
+            );
+        }
+        .dark .waste-pattern {
+             background-image: repeating-linear-gradient(
+                45deg,
+                rgba(255, 255, 255, 0.2),
+                rgba(255, 255, 255, 0.2) 5px,
+                rgba(255, 255, 255, 0.1) 5px,
+                rgba(255, 255, 255, 0.1) 10px
+            );
+        }
+
+        /* Modal Styles */
+        .modal {
+            transition: opacity 0.3s ease-in-out;
+        }
+        .modal.is-open {
+            opacity: 1;
+        }
+        .modal.is-open .modal-content {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        /* NEW: Animation for result cards */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .result-card-animation {
+            animation: fadeIn 0.5s ease-out forwards;
+            opacity: 0; /* Start hidden for animation */
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-950 text-gray-900 dark:text-white transition-colors duration-200">
+
+    <div class="container max-w-7xl mx-auto p-4 md:p-8">
+        <!-- Header --><header class="mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-purple-600 dark:from-indigo-400 dark:to-purple-400"><span class="font-bold text-red-600">JWT</span> Pipe Cutting Optimizer</h1>
+            <p class="text-lg text-gray-600 dark:text-gray-300 mt-2">Generate professional, low-waste nesting plans for your pipe inventory.</p>
+        </header>
+
+        <!-- Main Content Grid --><div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+            <!-- Left Column: Controls --><div class="lg:col-span-1 space-y-6">
+                <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg transition-all duration-300 hover:shadow-xl">
+                    <h2 class="text-2xl font-semibold mb-4 border-b dark:border-gray-600 pb-2">Project Inputs</h2>
+                    
+                    <!-- Stock Pipe Inputs --><div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label for="stock-length" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Stock Length (ft)</label>
+                            <input type="number" id="stock-length" value="42" class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-lg">
+                        </div>
+                        <div>
+                            <label for="total-sets" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Total Sets</label>
+                            <input type="number" id="total-sets" value="" placeholder="1" class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-lg">
+                        </div>
+                    </div>
+
+                    <!-- Kerf Input --><div class="mt-4">
+                        <label for="kerf" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Kerf / Blade Width (in)</label>
+                        <input type="number" id="kerf" value="0.125" step="0.0625" class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-lg">
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">e.g., 1/8" = 0.125, 1/4" = 0.25</p>
+                    </div>
+                </div>
+
+                <!-- Cut List Card --><div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg transition-all duration-300 hover:shadow-xl">
+                    <!-- NEW: Updated card header with Paste and Clear buttons --><div class="flex flex-wrap justify-between items-center mb-4 border-b dark:border-gray-600 pb-2 gap-2">
+                        <h2 class="text-2xl font-semibold">Cut List (Per Set)</h2>
+                        <div class="flex gap-2 flex-wrap">
+                            <button id="paste-excel-btn" class="text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-300 font-medium text-sm flex items-center px-2 py-1 rounded-md bg-green-50 dark:bg-green-900/50">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002 2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                                </svg>
+                                Paste
+                            </button>
+                            <button id="add-cut-row" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 font-medium text-sm flex items-center px-2 py-1 rounded-md bg-indigo-50 dark:bg-indigo-900/50">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20" fill="currentColor">
+                                    <path fill-rule="evenodd" d="M10 5a1 1 0 011 1v3h3a1 1 0 110 2h-3v3a1 1 0 11-2 0v-3H6a1 1 0 110-2h3V6a1 1 0 011-1z" clip-rule="evenodd" />
+                                </svg>
+                                Add Row
+                            </button>
+                            <button id="clear-list-btn" class="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium text-sm flex items-center px-2 py-1 rounded-md bg-red-50 dark:bg-red-900/50">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                                Clear
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Cut List Table --><div class="space-y-3" id="cut-list-container">
+                        <!-- Headers --><div class="grid grid-cols-12 gap-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase">
+                            <span class="col-span-3">Length (Ft)</span>
+                            <span class="col-span-3">(In)</span>
+                            <span class="col-span-4">Quantity</span>
+                            <span class="col-span-2"></span>
+                        </div>
+                        <!-- Dynamic rows will be injected here --></div>
+                </div>
+                
+                <!-- Calculate Button --><button id="calculate-btn" class="w-full bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-bold py-3 px-6 rounded-lg shadow-md transition-all duration-200 text-lg flex items-center justify-center transform hover:-translate-y-0.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 0l-3-3m3 3l-3 3M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1V10M5 10a1 1 0 011-1h12a1 1 0 011 1v10a1 1 0 01-1 1H6a1 1 0 01-1-1V10z" />
+                    </svg>
+                    Generate Cutting Plan
+                </button>
+                
+                <!-- NEW: Reset Button --><button id="reset-btn" class="w-full bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 font-medium py-3 px-6 rounded-lg transition-all duration-200 text-lg flex items-center justify-center mt-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9H4V4m.582 5H9m11 11v-5h-.581m-15.357-2A8.001 8.001 0 0019.418 15H20v5m-.582-5H15" />
+                    </svg>
+                    Reset Plan
+                </button>
+
+                <!-- NEW: PDF Report Button (hidden by default) --><button id="pdf-btn" class="w-full bg-red-600 hover:bg-red-700 dark:bg-red-700 dark:hover:bg-red-600 text-white font-medium py-3 px-6 rounded-lg transition-all duration-200 text-lg flex items-center justify-center mt-3" style="display: none;">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    Generate PDF Report
+                </button>
+            </div>
+
+            <!-- Right Column: Results --><div class="lg:col-span-2 space-y-6">
+                <!-- Summary Card --><div id="summary-card" class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg transition-all duration-300 hover:shadow-xl" style="display: none;">
+                    <h2 class="text-2xl font-semibold mb-4 border-b dark:border-gray-600 pb-2">Optimization Summary</h2>
+                    <div class="grid grid-cols-2 md:grid-cols-3 gap-4 text-center">
+                        <div>
+                            <div class="text-sm font-medium text-gray-500 dark:text-gray-400">Total Pipes Needed</div>
+                            <div id="total-pipes" class="text-4xl font-bold text-indigo-600 dark:text-indigo-400">0</div>
+                        </div>
+                        <div>
+                            <div class="text-sm font-medium text-gray-500 dark:text-gray-400">Total Waste (Scrap)</div>
+                            <div id="total-waste" class="text-4xl font-bold text-gray-700 dark:text-gray-200">0 ft</div>
+                        </div>
+                        <div>
+                            <div class="text-sm font-medium text-gray-500 dark:text-gray-400">Overall Efficiency</div>
+                            <div id="total-efficiency" class="text-4xl font-bold text-green-600 dark:text-green-400">0%</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Results Container --><div id="results-container" class="space-y-6">
+                    <!-- Placeholder --><div id="results-placeholder" class="bg-white dark:bg-gray-800 p-10 rounded-lg shadow-lg text-center text-gray-500 dark:text-gray-400 transition-all duration-300 hover:shadow-xl">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 mx-auto mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                        </svg>
+                        Your optimized cutting plan will appear here.
+                    </div>
+                    <!-- Dynamic pipe cards will be injected here --></div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- NEW: Paste Modal --><div id="paste-modal" class="modal fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 transition-opacity duration-300 hidden opacity-0">
+        <div class="modal-content bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg m-4 transform transition-all duration-300 scale-95 opacity-0">
+            <!-- Modal Header --><div class="flex justify-between items-center p-4 border-b dark:border-gray-600">
+                <h3 class="text-xl font-semibold">Paste from Excel</h3>
+                <button class="modal-close text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <!-- Modal Body --><div class="p-6">
+                <p class="text-sm text-gray-600 dark:text-gray-300 mb-2 font-medium">Option 1: Paste from Excel (Tab-separated)</p>
+                <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">3 columns: <strong class="font-medium">Ft</strong> [tab] <strong class="font-medium">In</strong> [tab] <strong class="font-medium">Qty</strong></p>
+                
+                <p class="text-sm text-gray-600 dark:text-gray-300 mb-2 font-medium">Option 2: Paste a List of Cuts (Qty 1 each)</p>
+                <p class="text-sm text-gray-600 dark:text-gray-300 mb-2">Paste a single line of text. Use quotes `"` as the separator.</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 p-2 rounded mb-4">Example: 5'-9.5"8.25"10"</p>
+
+                <textarea id="paste-textarea" rows="10" class="w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 shadow-sm focus:border-indigo-500 focus:ring-indigo-500" placeholder="Paste your data here..."></textarea>
+            </div>
+            <!-- Modal Footer --><div class="flex justify-end items-center p-4 bg-gray-50 dark:bg-gray-700 rounded-b-lg gap-3">
+                <button class="modal-close px-4 py-2 bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-200 rounded-md hover:bg-gray-300 dark:hover:bg-gray-500 transition-colors">Cancel</button>
+                <button id="process-paste-btn" class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors">Add Cuts to List</button>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        // --- PRE-LOADED DATA ---
+        // (Empty as requested)
+        const preloadedCuts = [];
+
+        // --- GLOBAL ELEMENTS ---
+        const stockLengthEl = document.getElementById('stock-length');
+        const totalSetsEl = document.getElementById('total-sets');
+        const kerfEl = document.getElementById('kerf');
+        const cutListContainer = document.getElementById('cut-list-container');
+        const addCutRowBtn = document.getElementById('add-cut-row');
+        const calculateBtn = document.getElementById('calculate-btn');
+        const summaryCard = document.getElementById('summary-card');
+        const totalPipesEl = document.getElementById('total-pipes');
+        const totalWasteEl = document.getElementById('total-waste');
+        const totalEfficiencyEl = document.getElementById('total-efficiency');
+        const resultsContainer = document.getElementById('results-container');
+        const resultsPlaceholder = document.getElementById('results-placeholder');
+        
+        const pasteExcelBtn = document.getElementById('paste-excel-btn');
+        const pasteModal = document.getElementById('paste-modal');
+        const processPasteBtn = document.getElementById('process-paste-btn');
+        const clearListBtn = document.getElementById('clear-list-btn');
+        const modalCloseBtns = document.querySelectorAll('.modal-close');
+        const pasteTextarea = document.getElementById('paste-textarea');
+        const resetBtn = document.getElementById('reset-btn');
+        const pdfBtn = document.getElementById('pdf-btn'); // PDF Button element
+
+        // --- GLOBAL RESULTS VARIABLE ---
+        let g_results = null; // Will store the results for the PDF report
+
+        // --- HELPER FUNCTIONS ---
+
+        /**
+         * Converts inches to feet and inches string (e.g., 42' - 0").
+         * @param {number} totalInches - The total length in inches.
+         * @returns {string} Formatted string.
+         */
+        function formatInches(totalInches) {
+            if (isNaN(totalInches)) return "N/A";
+            const feet = Math.floor(totalInches / 12);
+            const inches = totalInches % 12;
+            // Use Math.round to avoid issues like 1.5000000000000002
+            const roundedInches = Math.round(inches * 100) / 100; 
+            return `${feet}' - ${roundedInches.toFixed(2)}"`; // Changed to toFixed(2) for better precision
+        }
+
+        /**
+         * Generates a random color for visualization.
+         * @returns {string} Hex color code.
+         */
+        function getRandomColor() {
+            const hue = Math.floor(Math.random() * 360);
+            return `hsl(${hue}, 70%, 60%)`;
+        }
+
+        /**
+         * Adds a new row to the cut list.
+         * @param {object} [data] - Optional initial data {ft, inch, qty}.
+         */
+        function addCutRow(data = {}) {
+            const row = document.createElement('div');
+            row.className = 'grid grid-cols-12 gap-2 items-center';
+            row.innerHTML = `
+                <input type="number" min="0" placeholder="0" value="${data.ft !== undefined ? data.ft : ''}" class="col-span-3 border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded-md shadow-sm text-sm focus:border-indigo-500 focus:ring-indigo-500 py-1 px-2">
+                <input type="number" min="0" placeholder="0" value="${data.inch !== undefined ? data.inch : ''}" class="col-span-3 border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded-md shadow-sm text-sm focus:border-indigo-500 focus:ring-indigo-500 py-1 px-2">
+                <input type="number" min="1" placeholder="1" value="${data.qty !== undefined ? data.qty : '1'}" class="col-span-4 border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded-md shadow-sm text-sm focus:border-indigo-500 focus:ring-indigo-500 py-1 px-2">
+                <button class="remove-cut-row col-span-2 text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mx-auto" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm6 0a1 1 0 11-2 0v6a1 1 0 112 0V8z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+            `;
+            cutListContainer.appendChild(row);
+            row.querySelector('.remove-cut-row').addEventListener('click', () => row.remove());
+        }
+
+        /**
+         * Reads the cut list data from the UI.
+         * @returns {Array<object>} List of cuts {originalLength: inches, qty: number}.
+         */
+        function getCutListData() {
+            const cuts = [];
+            const rows = cutListContainer.children;
+            for (let i = 1; i < rows.length; i++) { // Skip header row
+                const inputs = rows[i].querySelectorAll('input');
+                const ft = parseFloat(inputs[0].value) || 0;
+                const inch = parseFloat(inputs[1].value) || 0;
+                const qty = parseInt(inputs[2].value) || 0;
+
+                if ((ft > 0 || inch > 0) && qty > 0) {
+                    cuts.push({
+                        originalLength: (ft * 12) + inch,
+                        qty: qty
+                    });
+                }
+            }
+            return cuts;
+        }
+
+        /**
+         * Clears all rows from the cut list.
+         */
+        function clearCutList() {
+            while (cutListContainer.children.length > 1) { // Keep the header row
+                cutListContainer.removeChild(cutListContainer.lastChild);
+            }
+        }
+
+        /**
+         * Handles the reset button click.
+         */
+        function handleReset() {
+            stockLengthEl.value = '42';
+            totalSetsEl.value = '';
+            kerfEl.value = '0.125';
+            clearCutList();
+            addCutRow(); // Add one empty row back
+
+            // Clear results display
+            resultsContainer.innerHTML = `
+                <div id="results-placeholder" class="bg-white dark:bg-gray-800 p-10 rounded-lg shadow-lg text-center text-gray-500 dark:text-gray-400 transition-all duration-300 hover:shadow-xl">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 mx-auto mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                    </svg>
+                    Your optimized cutting plan will appear here.
+                </div>
+            `;
+            summaryCard.style.display = 'none';
+            // Reset summary card values
+            totalPipesEl.textContent = '0';
+            totalWasteEl.textContent = '0 ft';
+            totalEfficiencyEl.textContent = '0%';
+
+            // Hide PDF button and clear results
+            pdfBtn.style.display = 'none';
+            g_results = null;
+        }
+
+        // --- PDF REPORT GENERATION ---
+        
+        /**
+         * Generates a detailed PDF report from the stored results
+         */
+        function generatePDFReport() {
+            if (!g_results) {
+                alert("Please generate a cutting plan first.");
+                return;
+            }
+
+            // Ensure jsPDF is loaded
+            if (typeof jspdf === 'undefined' || typeof jspdf.jsPDF === 'undefined') {
+                alert("Error: jsPDF library is not loaded.");
+                return;
+            }
+
+            const { jsPDF } = jspdf;
+            const doc = new jsPDF(); // Create the document instance FIRST
+
+            // NOW, check if autotable is loaded by seeing if the method exists on the instance
+            if (typeof doc.autoTable === 'undefined') {
+                alert("Error: jsPDF-AutoTable library is not loaded or failed to attach.");
+                return;
+            }
+
+            const { pipes, stockLengthInches, kerfInches, totalSets, summary } = g_results;
+            
+            const stockLengthStr = formatInches(stockLengthInches);
+            const kerfInchesStr = `${kerfInches}"`; // Use raw inches for kerf
+            const title = "JWT Pipe Cutting Optimization Report";
+            const date = new Date().toLocaleString();
+
+            // --- PAGE 1: SUMMARY ---
+            doc.setFontSize(18);
+            doc.text(title, doc.internal.pageSize.getWidth() / 2, 22, { align: 'center' });
+            
+            doc.setFontSize(10);
+            doc.text(`Report Generated: ${date}`, doc.internal.pageSize.getWidth() / 2, 28, { align: 'center' });
+
+            doc.setFontSize(14);
+            doc.text("Project Summary", 14, 40);
+
+            // Summary Table
+            doc.autoTable({
+                startY: 45,
+                theme: 'grid',
+                head: [['Parameter', 'Value']],
+                body: [
+                    ['Total Sets', totalSets],
+                    ['Stock Pipe Length', stockLengthStr],
+                    ['Kerf / Blade Width', kerfInchesStr],
+                    ['Total Pipes Needed', summary.totalPipes],
+                    ['Total Waste (Scrap)', summary.totalWaste],
+                    ['Overall Efficiency', summary.totalEfficiency],
+                ],
+                styles: { fontSize: 11 },
+                headStyles: { fillColor: [41, 128, 185] }, // Blue header
+            });
+
+            // --- SUBSEQUENT PAGES: PIPE DETAILS ---
+            pipes.forEach((pipeCuts, index) => {
+                doc.addPage();
+                
+                doc.setFontSize(16);
+                doc.text(`Details for Pipe ${index + 1}`, 14, 22);
+
+                const tableBody = [];
+                let pipeUsage = 0;
+
+                pipeCuts.forEach((cut, cutIndex) => {
+                    tableBody.push([
+                        cutIndex + 1,
+                        formatInches(cut.originalLength),
+                        `${cut.kerf}"`,
+                        formatInches(cut.effectiveLength)
+                    ]);
+                    pipeUsage += cut.effectiveLength;
+                });
+
+                const pipeWaste = stockLengthInches - pipeUsage;
+                
+                // Pipe Cuts Table
+                doc.autoTable({
+                    startY: 30,
+                    theme: 'grid',
+                    head: [['Cut #', 'Cut Length', 'Kerf', 'Total Length Used']],
+                    body: tableBody,
+                    styles: { fontSize: 10 },
+                    headStyles: { fillColor: [41, 128, 185] },
+                });
+
+                const finalY = doc.autoTable.previous.finalY;
+
+                // Pipe Summary
+                doc.setFontSize(12);
+                doc.text("Pipe Summary", 14, finalY + 15);
+                
+                doc.autoTable({
+                    startY: finalY + 20,
+                    theme: 'grid',
+                    head: [['Metric', 'Value']],
+                    body: [
+                        ['Total Cuts on Pipe', pipeCuts.length],
+                        ['Total Kerfs on Pipe', pipeCuts.length], // Each cut implies one kerf taken
+                        ['Total Used Length', formatInches(pipeUsage)],
+                        ['Scrap Remaining', formatInches(pipeWaste)],
+                    ],
+                    styles: { fontSize: 11 },
+                });
+            });
+
+
+            // --- SAVE THE PDF ---
+            doc.save('JWT_Pipe_Nesting_Report.pdf');
+        }
+
+
+        // --- CORE OPTIMIZATION LOGIC ---
+
+        /**
+         * Runs the Best Fit Decreasing (BFD) algorithm.
+         * @param {Array<object>} allCuts - Flat list of all cuts needed for the project.
+         * @param {number} stockLengthInches - Length of one stock pipe in inches.
+         * @param {number} kerfInches - Blade width in inches.
+         * @returns {Array<Array<object>>} A list of pipes, where each pipe is a list of cuts placed on it.
+         */
+        function runNestingAlgorithm(allCuts, stockLengthInches, kerfInches) {
+            // Sort cuts from longest to shortest (Decreasing)
+            allCuts.sort((a, b) => b.effectiveLength - a.effectiveLength);
+
+            const pipes = []; // Each element will be a pipe, containing a list of cuts
+            
+            // Function to add a new pipe
+            function addNewPipe() {
+                pipes.push([]); // Start with an empty pipe
+                return pipes[pipes.length - 1]; // Return the newly added pipe
+            }
+
+            // Start with one empty pipe
+            addNewPipe();
+
+            // Best Fit Decreasing (BFD) algorithm
+            for (const cut of allCuts) {
+                let bestFitPipeIndex = -1;
+                let minRemainingSpace = Infinity; // We want the pipe that leaves the least space
+
+                // Try to place the cut in an existing pipe
+                for (let i = 0; i < pipes.length; i++) {
+                    const currentPipe = pipes[i];
+                    const currentPipeUsedSpace = currentPipe.reduce((sum, c) => sum + c.effectiveLength, 0);
+                    const remainingSpace = stockLengthInches - currentPipeUsedSpace;
+
+                    if (cut.effectiveLength <= remainingSpace) {
+                        const newRemainingSpace = remainingSpace - cut.effectiveLength;
+                        if (newRemainingSpace < minRemainingSpace) {
+                            minRemainingSpace = newRemainingSpace;
+                            bestFitPipeIndex = i;
+                        }
+                    }
+                }
+
+                if (bestFitPipeIndex !== -1) {
+                    // Place in the best fitting existing pipe
+                    pipes[bestFitPipeIndex].push(cut);
+                } else {
+                    // No existing pipe could fit, so open a new one
+                    const newPipe = addNewPipe();
+                    newPipe.push(cut);
+                }
+            }
+
+            return pipes;
+        }
+
+        // --- DRAWING AND DISPLAY LOGIC ---
+
+        /**
+         * Displays the calculated nesting plan on the UI.
+         * @param {Array<Array<object>>} pipes - The nested pipes with cuts.
+         * @param {number} stockLengthInches - Length of one stock pipe in inches.
+         */
+        function displayResults(pipes, stockLengthInches) {
+            // Clear previous results
+            resultsContainer.innerHTML = '';
+            summaryCard.style.display = 'block';
+            resultsPlaceholder.style.display = 'none';
+
+            let totalWaste = 0; // In inches
+            let totalCutsLength = 0; // Sum of all original cut lengths, not effective lengths
+
+            // Create and append a card for each pipe
+            pipes.forEach((pipeCuts, index) => {
+                const pipeCard = document.createElement('div');
+                pipeCard.className = 'bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg transition-all duration-300 hover:shadow-xl result-card-animation';
+                pipeCard.style.animationDelay = `${index * 0.1}s`; // Stagger animation
+                
+                let currentUsedLength = 0; // Length used on this specific pipe
+                const pipeCutsHtml = [];
+                const cutSummary = {}; // To group identical cuts for display
+
+                pipeCuts.forEach(cut => {
+                    pipeCutsHtml.push(`<div title="${formatInches(cut.originalLength)} (Kerf: ${formatInches(cut.kerf)})" class="h-8 flex items-center justify-center text-xs font-medium text-white px-1 rounded-sm overflow-hidden whitespace-nowrap" style="width: ${(cut.effectiveLength / stockLengthInches) * 100}%; background-color: ${cut.color};">
+                        ${formatInches(cut.originalLength)}
+                    </div>`);
+                    currentUsedLength += cut.effectiveLength;
+                    totalCutsLength += cut.originalLength; // Accumulate actual material length
+
+                    const cutLengthStr = formatInches(cut.originalLength);
+                    cutSummary[cutLengthStr] = (cutSummary[cutLengthStr] || 0) + 1;
+                });
+
+                const pipeWasteLength = stockLengthInches - currentUsedLength;
+                totalWaste += pipeWasteLength; // Accumulate total waste
+
+                const summaryText = Object.entries(cutSummary)
+                    .map(([length, count]) => `${count}x ${length}`)
+                    .join(', ');
+
+                const wastePercentage = (pipeWasteLength / stockLengthInches) * 100;
+                let wasteColorClass = 'bg-red-200 dark:bg-red-700 waste-pattern';
+                if (wastePercentage < 5) wasteColorClass = 'bg-yellow-200 dark:bg-yellow-700 waste-pattern';
+                if (wastePercentage < 1) wasteColorClass = 'bg-green-200 dark:bg-green-700 waste-pattern';
+
+
+                pipeCard.innerHTML = `
+                    <h3 class="text-xl font-semibold mb-3">Pipe ${index + 1}</h3>
+                    <div class="flex h-8 w-full bg-gray-200 dark:bg-gray-700 rounded-lg overflow-hidden mb-3">
+                        ${pipeCutsHtml.join('')}
+                        <div class="h-full ${wasteColorClass}" style="width: ${(pipeWasteLength / stockLengthInches) * 100}%;"></div>
+                    </div>
+                    <p class="text-gray-700 dark:text-gray-300 text-sm mb-1">Cuts: ${summaryText || 'No cuts'}</p>
+                    <p class="text-gray-700 dark:text-gray-300 text-sm mb-1">Used: ${formatInches(currentUsedLength)} / ${formatInches(stockLengthInches)}</p>
+                    <p class="text-red-600 dark:text-red-400 font-medium text-sm">Scrap: ${formatInches(pipeWasteLength)}</p>
+                `;
+                resultsContainer.appendChild(pipeCard);
+            });
+
+            // Update summary card
+            const totalStockPurchased = pipes.length * stockLengthInches;
+            // Efficiency is (total *original* material length) / (total stock purchased)
+            const efficiency = (totalCutsLength / totalStockPurchased) * 100; 
+            
+            totalPipesEl.textContent = pipes.length;
+            totalWasteEl.textContent = formatInches(totalWaste);
+            totalEfficiencyEl.textContent = `${efficiency.toFixed(1)}%`;
+
+            // Store results for PDF and show button
+            g_results = {
+                pipes: pipes,
+                stockLengthInches: stockLengthInches,
+                kerfInches: parseFloat(document.getElementById('kerf').value || 0),
+                totalSets: parseInt(document.getElementById('total-sets').value || 1),
+                summary: {
+                    totalPipes: pipes.length,
+                    totalWaste: formatInches(totalWaste),
+                    totalEfficiency: `${efficiency.toFixed(1)}%`,
+                }
+            };
+            pdfBtn.style.display = 'flex';
+        }
+
+
+        // --- EVENT HANDLERS ---
+
+        /**
+         * Handles the main calculation button click.
+         */
+        function handleCalculate() {
+            const stockLengthFt = parseFloat(stockLengthEl.value);
+            const totalSets = parseInt(totalSetsEl.value) || 1;
+            const kerf = parseFloat(kerfEl.value) || 0;
+
+            if (isNaN(stockLengthFt) || stockLengthFt <= 0) {
+                alert('Please enter a valid Stock Length (in feet).');
+                return;
+            }
+            if (isNaN(totalSets) || totalSets <= 0) {
+                alert('Please enter a valid number of Total Sets (at least 1).');
+                return;
+            }
+
+            const stockLengthInches = stockLengthFt * 12;
+            const kerfInches = kerf;
+
+            const cutListPerSet = getCutListData();
+            if (cutListPerSet.length === 0) {
+                alert('Please add cuts to the Cut List.');
+                return;
+            }
+
+            // Create a flat list of all cuts needed for the entire project
+            const allCutsForProject = [];
+            cutListPerSet.forEach(cut => {
+                for (let i = 0; i < cut.qty * totalSets; i++) {
+                    allCutsForProject.push({
+                        originalLength: cut.originalLength,
+                        kerf: kerfInches,
+                        effectiveLength: cut.originalLength + kerfInches,
+                        color: getRandomColor()
+                    });
+                }
+            });
+
+            const optimizedPipes = runNestingAlgorithm(allCutsForProject, stockLengthInches, kerfInches);
+            displayResults(optimizedPipes, stockLengthInches);
+        }
+
+        /**
+         * Opens the paste modal.
+         */
+        function openModal() {
+            pasteModal.classList.add('is-open');
+            pasteModal.classList.remove('hidden');
+            pasteTextarea.value = ''; // Clear textarea on open
+        }
+
+        /**
+         * Closes the paste modal.
+         */
+        function closeModal() {
+            pasteModal.classList.remove('is-open');
+            setTimeout(() => pasteModal.classList.add('hidden'), 300); // Hide after transition
+        }
+
+        /**
+         * Processes data pasted into the modal textarea.
+         */
+        function processPasteData() {
+            const pastedData = pasteTextarea.value.trim();
+            if (!pastedData) {
+                closeModal();
+                return;
+            }
+
+            clearCutList(); // Clear existing list before pasting
+
+            if (pastedData.includes('\t')) {
+                // Assume Excel/tab-separated format: Ft    In    Qty
+                pastedData.split('\n').forEach(line => {
+                    const parts = line.split('\t').map(p => p.trim());
+                    if (parts.length >= 3) {
+                        addCutRow({
+                            ft: parseFloat(parts[0]) || 0,
+                            inch: parseFloat(parts[1]) || 0,
+                            qty: parseInt(parts[2]) || 1
+                        });
+                    } else if (parts.length === 2) { // Handle Ft    In, assume Qty 1
+                         addCutRow({
+                            ft: parseFloat(parts[0]) || 0,
+                            inch: parseFloat(parts[1]) || 0,
+                            qty: 1
+                        });
+                    } else if (parts.length === 1 && parts[0] !== '') { // Handle just Ft, assume In 0, Qty 1
+                        addCutRow({
+                            ft: parseFloat(parts[0]) || 0,
+                            inch: 0,
+                            qty: 1
+                        });
+                    }
+                });
+            } else if (pastedData.includes('"')) {
+                // NEW: Use regex.matchAll to find all valid cut patterns
+                // This correctly handles "5' -9.5"", "9'- 8.875"", and "8.25""
+                
+                // Regex explained:
+                // (?:(\d+)'\s*-?\s*)?  : Optional non-capturing group for feet.
+                //   (\d+)              : (Group 1) Captures the feet digits.
+                //   '\s*-?\s* : Matches the foot mark, optional spaces, optional dash.
+                // (\d*\.?\d+)         : (Group 2) Captures the inch digits (e.g., 9.5, 8.875, 8).
+                // "                   : Matches the literal inch mark.
+                const regex = /(?:(\d+)'\s*-?\s*)?(\d*\.?\d+)"/g;
+                const matches = [...pastedData.matchAll(regex)];
+
+                if (matches.length > 0) {
+                    matches.forEach(match => {
+                        const ft = parseFloat(match[1]) || 0;  // Group 1 is feet, or 0 if undefined
+                        const inch = parseFloat(match[2]) || 0; // Group 2 is inches
+                        
+                        if (ft > 0 || inch > 0) {
+                            addCutRow({ ft: ft, inch: inch, qty: 1 });
+                        }
+                    });
+                } else {
+                    // Fallback for simple number list if regex finds nothing
+                    pastedData.split('\n').forEach(line => {
+                        const value = parseFloat(line.trim());
+                        if (!isNaN(value) && value > 0) {
+                            addCutRow({ ft: 0, inch: value, qty: 1 });
+                        }
+                    });
+                }
+            } else {
+                // Default to single number per line as feet, or simple list
+                 pastedData.split('\n').forEach(line => {
+                    const value = parseFloat(line.trim());
+                    if (!isNaN(value) && value > 0) {
+                        // Check if value implies feet or inches (e.g., small value likely inches)
+                        if (value < 12 && !line.includes("'")) { // Heuristic: if less than 12 and no ', assume inches
+                             addCutRow({ ft: 0, inch: value, qty: 1 });
+                        } else {
+                            addCutRow({ ft: value, inch: 0, qty: 1 });
+                        }
+                    }
+                 });
+            }
+
+            closeModal();
+        }
+
+        // --- INITIALIZATION ---
+        function init() {
+            // Load pre-filled data (currently empty as requested)
+            preloadedCuts.forEach(cut => addCutRow(cut));
+            if (preloadedCuts.length === 0) {
+                addCutRow(); // Add one empty row if no preloaded cuts
+            }
+
+            // Attach event listeners
+            addCutRowBtn.addEventListener('click', () => addCutRow());
+            calculateBtn.addEventListener('click', handleCalculate);
+            
+            // Attach listeners for modal and new buttons
+            pasteExcelBtn.addEventListener('click', openModal);
+            processPasteBtn.addEventListener('click', processPasteData);
+            clearListBtn.addEventListener('click', clearCutList);
+            resetBtn.addEventListener('click', handleReset);
+            pdfBtn.addEventListener('click', generatePDFReport); // Attach PDF listener
+            
+            modalCloseBtns.forEach(btn => btn.addEventListener('click', closeModal));
+        }
+
+        // Run initialization when the DOM is ready
+        document.addEventListener('DOMContentLoaded', init);
+
+    </script>
+</body>
+</html>
+
+
